@@ -5,6 +5,7 @@ package mcputils
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"sonatypeiq-mcp/pkg/mcpconfig"
@@ -197,6 +198,38 @@ func TestKeyToEnvSegment(t *testing.T) {
 				t.Errorf("keyToEnvSegment(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoadConfigToolExposureFromEnvironment(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("HOME", tempHome)
+	t.Setenv("USERPROFILE", tempHome)
+	t.Setenv("MCP__NATIVE_TOOLS__EXPOSE__REGISTER_ALL_TOOLS_BY_DEFAULT", "false")
+	t.Setenv("MCP__NATIVE_TOOLS__EXPOSE__INCLUDES", "GetApplications,GetApplication")
+	t.Setenv("MCP__NATIVE_TOOLS__EXPOSE__EXCLUDES", "DeleteApplication,AddApplication")
+
+	cfg, err := LoadConfig("sonatypeiq-mcp-env-test")
+	if err != nil {
+		t.Fatalf("LoadConfig returned error: %v", err)
+	}
+	if cfg.Tools.Expose == nil {
+		t.Fatal("nativeTools.expose was not created from environment variables")
+	}
+	if cfg.Tools.Expose.RegisterAllToolsByDefault {
+		t.Error("register_all_tools_by_default: got true, want false")
+	}
+
+	wantIncludes := []string{"GetApplications", "GetApplication"}
+	if !reflect.DeepEqual(cfg.Tools.Expose.Includes, wantIncludes) {
+		t.Errorf("includes: got %#v, want %#v", cfg.Tools.Expose.Includes, wantIncludes)
+	}
+	wantExcludes := []string{"DeleteApplication", "AddApplication"}
+	if !reflect.DeepEqual(cfg.Tools.Expose.Excludes, wantExcludes) {
+		t.Errorf("excludes: got %#v, want %#v", cfg.Tools.Expose.Excludes, wantExcludes)
+	}
+	if GetConfig() != cfg {
+		t.Error("LoadConfig did not install the loaded config as the global config")
 	}
 }
 

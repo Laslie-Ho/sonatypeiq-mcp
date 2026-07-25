@@ -1,0 +1,108 @@
+services:
+  sonatypeiq-mcp:
+    image: "${SONATYPEIQ_MCP_IMAGE:-sonatypeiq-mcp}:${SONATYPEIQ_MCP_TAG:-local}"
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        GO_VERSION: "${GO_VERSION:-1.26}"
+        ALPINE_VERSION: "${ALPINE_VERSION:-3.22}"
+        BUILD_TAGS: "${BUILD_TAGS:-}"
+        GOPROXY: "${GOPROXY:-https://goproxy.cn,direct}"
+        ADDITIONAL_CA_CERT_BASE64: "${ADDITIONAL_CA_CERT_BASE64:-}"
+    restart: "${MCP_RESTART_POLICY:-unless-stopped}"
+    init: true
+    command:
+      - "--transport"
+      - "${MCP_TRANSPORT:-http}"
+      - "--port"
+      - "${MCP_CONTAINER_PORT:-8080}"
+      - "--metrics-port"
+      - "${MCP_CONTAINER_MGMT_PORT:-9991}"
+      - "--verbose"
+      - "${MCP_VERBOSE:-1}"
+    ports:
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:${MCP_HTTP_PORT:-8080}:${MCP_CONTAINER_PORT:-8080}"
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:${MCP_MGMT_PORT:-9991}:${MCP_CONTAINER_MGMT_PORT:-9991}"
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:${MCP_PPROF_PORT:-6669}:6669"
+    environment:
+      TZ: "${TZ:-UTC}"
+      HTTP_PROXY: "${MCP_HTTP_PROXY:-}"
+      HTTPS_PROXY: "${MCP_HTTPS_PROXY:-}"
+      NO_PROXY: "${MCP_NO_PROXY:-localhost,127.0.0.1}"
+
+      # Sonatype IQ / Lifecycle upstream
+      MCP__UPSTREAM__ENDPOINT: "${SONATYPE_IQ_URL:-https://iq.example.com}"
+      MCP__UPSTREAM__ENABLE_MCP_SESSION_FORWARD: "${MCP_FORWARD_SESSION_ID:-false}"
+
+      # Convenient Sonatype IQ Basic auth. The entrypoint converts these into
+      # an Authorization header only when SONATYPE_IQ_AUTHORIZATION is empty.
+      SONATYPE_IQ_USERNAME: "${SONATYPE_IQ_USERNAME:-}"
+      SONATYPE_IQ_PASSWORD: "${SONATYPE_IQ_PASSWORD:-}"
+      MCP__AUTH__BACKEND__STATIC__BEARER_TOKEN: "${SONATYPE_IQ_AUTHORIZATION:-}"
+      MCP__AUTH__BACKEND__STATIC__BEARER_TOKEN_FILE: "${SONATYPE_IQ_AUTHORIZATION_FILE:-}"
+      MCP__AUTH__BACKEND__STATIC__COOKIE_TOKEN: "${SONATYPE_IQ_COOKIE:-}"
+      MCP__AUTH__BACKEND__STATIC__COOKIE_TOKEN_FILE: "${SONATYPE_IQ_COOKIE_FILE:-}"
+
+      # Optional backend OIDC authentication
+      MCP__AUTH__BACKEND__OIDC__ENABLED: "${BACKEND_OIDC_ENABLED:-false}"
+      MCP__AUTH__BACKEND__OIDC__ISSUER: "${BACKEND_OIDC_ISSUER:-}"
+      MCP__AUTH__BACKEND__OIDC__CLIENT_ID: "${BACKEND_OIDC_CLIENT_ID:-}"
+      MCP__AUTH__BACKEND__OIDC__CLIENT_SECRET: "${BACKEND_OIDC_CLIENT_SECRET:-}"
+      MCP__AUTH__BACKEND__OIDC__SCOPES: "${BACKEND_OIDC_SCOPES:-openid}"
+      MCP__AUTH__BACKEND__OIDC__GRANT_TYPE: "${BACKEND_OIDC_GRANT_TYPE:-client_credentials}"
+      MCP__AUTH__BACKEND__OIDC__TOKEN_URL: "${BACKEND_OIDC_TOKEN_URL:-}"
+      MCP__AUTH__BACKEND__OIDC__USERNAME: "${BACKEND_OIDC_USERNAME:-}"
+      MCP__AUTH__BACKEND__OIDC__PASSWORD: "${BACKEND_OIDC_PASSWORD:-}"
+
+      # Optional frontend OIDC protection for MCP clients
+      MCP__AUTH__FRONTEND__OIDC__ENABLED: "${FRONTEND_OIDC_ENABLED:-false}"
+      MCP__AUTH__FRONTEND__OIDC__ISSUER: "${FRONTEND_OIDC_ISSUER:-}"
+      MCP__AUTH__FRONTEND__OIDC__JWKS_URI: "${FRONTEND_OIDC_JWKS_URI:-}"
+      MCP__AUTH__FRONTEND__OIDC__AUDIENCE: "${FRONTEND_OIDC_AUDIENCE:-}"
+      MCP__AUTH__FRONTEND__OIDC__ENABLE_CLIENT_TOKEN_CLAIM_FORWARD: "${FRONTEND_OIDC_FORWARD_CLAIMS:-true}"
+
+      # Tool exposure and runtime
+      MCP__NATIVE_TOOLS__EXPOSE__REGISTER_ALL_TOOLS_BY_DEFAULT: "${MCP_REGISTER_ALL_TOOLS:-true}"
+      MCP__NATIVE_TOOLS__EXPOSE__INCLUDES: "${MCP_TOOL_INCLUDES:-}"
+      MCP__NATIVE_TOOLS__EXPOSE__EXCLUDES: "${MCP_TOOL_EXCLUDES:-}"
+      MCP__RUNTIME__DOWNLOAD_DIR: "/data/downloads"
+      MCP__RUNTIME__LOG_AUTHORIZATION: "${MCP_LOG_AUTHORIZATION:-false}"
+
+      # Management, metrics, pprof and OpenTelemetry
+      MCP__MGMT__ENABLED: "${MCP_MGMT_ENABLED:-true}"
+      MCP__MGMT__HOST: "0.0.0.0"
+      MCP__MGMT__PORT: "${MCP_CONTAINER_MGMT_PORT:-9991}"
+      MCP__MGMT__METRICS__ENABLED: "${MCP_METRICS_ENABLED:-true}"
+      MCP__MGMT__METRICS__PROMETHEUS: "${MCP_PROMETHEUS_ENABLED:-true}"
+      MCP__MGMT__METRICS__EXPORT_INTERVAL: "${MCP_METRICS_EXPORT_INTERVAL:-30s}"
+      MCP__MGMT__PPROF__ENABLED: "${MCP_PPROF_ENABLED:-false}"
+      MCP__MGMT__PPROF__SERVER_BIND: "0.0.0.0:6669"
+      MCP__MGMT__OTEL__ENABLED: "${OTEL_ENABLED:-false}"
+      MCP__MGMT__OTEL__ENDPOINT: "${OTEL_ENDPOINT:-}"
+      MCP__MGMT__OTEL__PROTOCOL: "${OTEL_PROTOCOL:-grpc}"
+      MCP__MGMT__OTEL__TIMEOUT: "${OTEL_TIMEOUT_MS:-10000}"
+      MCP__MGMT__OTEL__SAMPLE_RATE: "${OTEL_SAMPLE_RATE:-1.0}"
+    volumes:
+      - sonatypeiq-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: "${MCP_CPU_LIMIT:-1.0}"
+    mem_limit: "${MCP_MEMORY_LIMIT:-512m}"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'wget -qO- "http://127.0.0.1:$${MCP__MGMT__PORT:-9991}/health" | grep -qx "ok"'
+      interval: "${MCP_HEALTHCHECK_INTERVAL:-10s}"
+      timeout: "${MCP_HEALTHCHECK_TIMEOUT:-3s}"
+      retries: "${MCP_HEALTHCHECK_RETRIES:-5}"
+      start_period: "${MCP_HEALTHCHECK_START_PERIOD:-10s}"
+
+volumes:
+  sonatypeiq-data:
+    name: "${MCP_DATA_VOLUME:-sonatypeiq-mcp-data}"

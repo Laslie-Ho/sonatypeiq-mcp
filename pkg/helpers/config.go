@@ -85,6 +85,7 @@ func LoadConfig(name string) (*Config, error) {
 			if err := v.Unmarshal(cfg, viperDecoderOpts()); err != nil {
 				return nil, fmt.Errorf("parse config after env override: %w", err)
 			}
+			SetConfig(cfg)
 			return cfg, nil
 		}
 		return nil, fmt.Errorf("read config %s: %w", configPath, err)
@@ -103,6 +104,7 @@ func LoadConfig(name string) (*Config, error) {
 		return nil, fmt.Errorf("parse config after env override: %w", err)
 	}
 
+	SetConfig(cfg)
 	return cfg, nil
 }
 

@@ -363,6 +363,37 @@ bearer_token_env_var = "MCP__AUTH__BACKEND__STATIC__BEARER_TOKEN"
 
 ## Deployment — Docker
 
+### Docker Compose (recommended for local testing)
+
+The repository includes a portable `compose.yaml` and a complete
+`.env.example`. All normal deployment settings, including the Sonatype IQ URL,
+Basic/Bearer/Cookie/OIDC credentials, ports, metrics, tracing, proxy, and
+resource limits, are configured through `.env`.
+
+Linux:
+
+```sh
+cp .env.example .env
+# Edit SONATYPE_IQ_URL and one authentication option in .env.
+docker compose up -d --build
+docker compose ps
+curl http://localhost:9991/health
+```
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+# Edit SONATYPE_IQ_URL and one authentication option in .env.
+docker compose up -d --build
+docker compose ps
+Invoke-RestMethod http://localhost:9991/health
+```
+
+The MCP endpoint is `http://localhost:8080/mcp`. See
+[CONTAINER.md](CONTAINER.md) for the full Windows/Linux setup, tool-policy,
+and verification guide.
+
 ### Build
 
 ```sh
@@ -419,7 +450,9 @@ First generate a default config, then mount it when running:
 
 ### Test with mcpclient.sh
 
-After the container starts, use the bundled `mcpclient.sh` to verify.
+After the container starts on Linux, use the bundled `mcpclient.sh` to verify.
+On Windows, use `tests/verify-mcp.ps1`; Linux can use
+`tests/verify-mcp.sh` for the same health, MCP protocol, and tool-policy checks.
 
 > **Note:** `mcpclient.sh` only supports **backend static** token auth. If the server requires
 > **frontend OIDC** authentication, use a real AI-agent MCP client instead.

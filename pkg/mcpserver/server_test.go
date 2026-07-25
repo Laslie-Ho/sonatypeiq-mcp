@@ -39,7 +39,7 @@ func TestResolveEnabledTools(t *testing.T) {
 			Tools: mcputils.ToolsConfig{
 				Expose: &mcputils.ToolsExposeConfig{
 					RegisterAllToolsByDefault: true,
-					Excludes:                  []string{"SomeTool"},
+					Excludes:                  []string{"DeleteApplication"},
 				},
 			},
 		}
@@ -47,8 +47,8 @@ func TestResolveEnabledTools(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if enabled["SomeTool"] {
-			t.Error("SomeTool should be excluded")
+		if enabled["DeleteApplication"] {
+			t.Error("DeleteApplication should be excluded")
 		}
 	})
 
@@ -57,7 +57,7 @@ func TestResolveEnabledTools(t *testing.T) {
 			Tools: mcputils.ToolsConfig{
 				Expose: &mcputils.ToolsExposeConfig{
 					RegisterAllToolsByDefault: false,
-					Includes:                  []string{"ToolA", "ToolB"},
+					Includes:                  []string{"GetApplications", "GetApplication"},
 				},
 			},
 		}
@@ -65,8 +65,8 @@ func TestResolveEnabledTools(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !enabled["ToolA"] || !enabled["ToolB"] {
-			t.Error("ToolA and ToolB should be enabled")
+		if !enabled["GetApplications"] || !enabled["GetApplication"] {
+			t.Error("GetApplications and GetApplication should be enabled")
 		}
 		if len(enabled) != 2 {
 			t.Errorf("expected only 2 tools, got %d", len(enabled))
@@ -77,8 +77,8 @@ func TestResolveEnabledTools(t *testing.T) {
 		cfg := &mcputils.Config{
 			Tools: mcputils.ToolsConfig{
 				Expose: &mcputils.ToolsExposeConfig{
-					Includes: []string{"ToolA"},
-					Excludes: []string{"ToolA"},
+					Includes: []string{"GetApplications"},
+					Excludes: []string{"GetApplications"},
 				},
 			},
 		}
@@ -102,6 +102,50 @@ func TestResolveEnabledTools(t *testing.T) {
 		}
 		if len(enabled) != 0 {
 			t.Errorf("expected empty set, got %d tools", len(enabled))
+		}
+	})
+
+	t.Run("unknown include fails closed", func(t *testing.T) {
+		cfg := &mcputils.Config{
+			Tools: mcputils.ToolsConfig{
+				Expose: &mcputils.ToolsExposeConfig{
+					Includes: []string{"GetAplications"},
+				},
+			},
+		}
+		if _, err := resolveEnabledTools(cfg); err == nil {
+			t.Fatal("expected an error for an unknown included tool")
+		}
+	})
+
+	t.Run("unknown exclude fails closed", func(t *testing.T) {
+		cfg := &mcputils.Config{
+			Tools: mcputils.ToolsConfig{
+				Expose: &mcputils.ToolsExposeConfig{
+					RegisterAllToolsByDefault: true,
+					Excludes:                  []string{"DeleteAplication"},
+				},
+			},
+		}
+		if _, err := resolveEnabledTools(cfg); err == nil {
+			t.Fatal("expected an error for an unknown excluded tool")
+		}
+	})
+
+	t.Run("whitespace empty and duplicate names are normalized", func(t *testing.T) {
+		cfg := &mcputils.Config{
+			Tools: mcputils.ToolsConfig{
+				Expose: &mcputils.ToolsExposeConfig{
+					Includes: []string{" GetApplications ", "", "GetApplications"},
+				},
+			},
+		}
+		enabled, err := resolveEnabledTools(cfg)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(enabled) != 1 || !enabled["GetApplications"] {
+			t.Errorf("expected only GetApplications, got %#v", enabled)
 		}
 	})
 }

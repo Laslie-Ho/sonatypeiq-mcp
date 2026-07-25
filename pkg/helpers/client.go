@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -55,11 +56,7 @@ func ForwardRequest(ctx context.Context, upstreamBase string, method string, pat
 		if strings.Contains(upstreamURL, placeholder) {
 			upstreamURL = strings.ReplaceAll(upstreamURL, placeholder, valueToString(val))
 		} else {
-			if strVal, ok := val.(string); ok {
-				query.Set(key, strVal)
-			} else {
-				query.Set(key, valueToString(val))
-			}
+			addQueryValues(query, key, val)
 		}
 	}
 	if len(query) > 0 {
@@ -158,6 +155,25 @@ func ForwardRequest(ctx context.Context, upstreamBase string, method string, pat
 		},
 	}
 	return client.Do(req)
+}
+
+// addQueryValues serializes scalar values once and arrays/slices as repeated
+// query parameters. Sonatype IQ uses repeated keys for multi-value filters,
+// for example ?publicId=app1&publicId=app2.
+func addQueryValues(query url.Values, key string, val interface{}) {
+	if val == nil {
+		return
+	}
+
+	rv := reflect.ValueOf(val)
+	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
+		for i := 0; i < rv.Len(); i++ {
+			query.Add(key, valueToString(rv.Index(i).Interface()))
+		}
+		return
+	}
+
+	query.Set(key, valueToString(val))
 }
 
 // FormatAuthorizationHeader normalizes a token for use in an HTTP Authorization header.

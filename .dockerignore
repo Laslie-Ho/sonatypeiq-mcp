@@ -1,0 +1,11 @@
+.git
+.github
+.agents
+.env
+bin
+coverage*
+*.out
+*.test
+*.log
+data
+downloads

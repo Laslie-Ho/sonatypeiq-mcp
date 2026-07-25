@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -155,12 +156,21 @@ func resolveEnabledTools(cfg *mcputils.Config) (map[string]bool, error) {
 
 	expose := cfg.Tools.Expose
 
+	includes, err := normalizeConfiguredToolNames("includes", expose.Includes)
+	if err != nil {
+		return nil, err
+	}
+	excludes, err := normalizeConfiguredToolNames("excludes", expose.Excludes)
+	if err != nil {
+		return nil, err
+	}
+
 	// Check for conflicts between includes and excludes
 	includeSet := make(map[string]bool)
-	for _, name := range expose.Includes {
+	for _, name := range includes {
 		includeSet[name] = true
 	}
-	for _, name := range expose.Excludes {
+	for _, name := range excludes {
 		if includeSet[name] {
 			return nil, fmt.Errorf("tool %q appears in both includes and excludes", name)
 		}
@@ -174,16 +184,37 @@ func resolveEnabledTools(cfg *mcputils.Config) (map[string]bool, error) {
 	}
 
 	// Apply excludes — removes tools from the enabled set
-	for _, name := range expose.Excludes {
+	for _, name := range excludes {
 		delete(enabled, name)
 	}
 
 	// Apply includes — adds tools to the enabled set
-	for _, name := range expose.Includes {
+	for _, name := range includes {
 		enabled[name] = true
 	}
 
 	return enabled, nil
+}
+
+// normalizeConfiguredToolNames trims values after environment decoding, removes
+// empty/duplicate entries, and rejects typos. Failing fast is especially
+// important for excludes: silently ignoring a misspelled dangerous tool would
+// leave it exposed.
+func normalizeConfiguredToolNames(field string, names []string) ([]string, error) {
+	normalized := make([]string, 0, len(names))
+	seen := make(map[string]bool)
+	for _, configuredName := range names {
+		name := strings.TrimSpace(configuredName)
+		if name == "" || seen[name] {
+			continue
+		}
+		if _, ok := mcptools.Registry[name]; !ok {
+			return nil, fmt.Errorf("unknown native tool %q in nativeTools.expose.%s", name, field)
+		}
+		seen[name] = true
+		normalized = append(normalized, name)
+	}
+	return normalized, nil
 }
 
 // NewMCPServer creates and returns an MCP server with all tools registered.

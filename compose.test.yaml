@@ -1,0 +1,5 @@
+services:
+  sonatypeiq-mcp:
+    image: "${SONATYPEIQ_MCP_IMAGE:-sonatypeiq-mcp}:test"
+    build:
+      target: test

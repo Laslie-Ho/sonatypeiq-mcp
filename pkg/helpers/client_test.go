@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,89 @@ func TestFormatAuthorizationHeader(t *testing.T) {
 				t.Errorf("FormatAuthorizationHeader(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestForwardRequestSerializesRepeatedQueryValues(t *testing.T) {
+	var gotMethod string
+	var gotPath string
+	var gotPublicIDs []string
+	var gotIncludeCategories string
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotPublicIDs = r.URL.Query()["publicId"]
+		gotIncludeCategories = r.URL.Query().Get("includeCategories")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"applications":[]}`))
+	}))
+	defer ts.Close()
+
+	SetConfig(&Config{})
+	resp, err := ForwardRequest(
+		context.Background(),
+		ts.URL,
+		http.MethodGet,
+		"/api/v2/applications",
+		map[string]interface{}{
+			"publicId":          []interface{}{"app1", "app2"},
+			"includeCategories": true,
+		},
+		nil,
+		"",
+	)
+	if err != nil {
+		t.Fatalf("ForwardRequest returned error: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if gotMethod != http.MethodGet {
+		t.Errorf("method: got %q, want GET", gotMethod)
+	}
+	if gotPath != "/api/v2/applications" {
+		t.Errorf("path: got %q", gotPath)
+	}
+	if !reflect.DeepEqual(gotPublicIDs, []string{"app1", "app2"}) {
+		t.Errorf("publicId query: got %#v, want repeated values", gotPublicIDs)
+	}
+	if gotIncludeCategories != "true" {
+		t.Errorf("includeCategories: got %q, want true", gotIncludeCategories)
+	}
+}
+
+func TestForwardRequestUsesBackendAuthorizationOnly(t *testing.T) {
+	var gotAuthorization string
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuthorization = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{}`))
+	}))
+	defer ts.Close()
+
+	SetConfig(&Config{
+		Auth: AuthConfig{
+			Backend: BackendAuthConfig{
+				Static: StaticAuthConfig{
+					BearerToken: "Basic dGVzdDpzZWNyZXQ=",
+				},
+			},
+		},
+	})
+	ctx := WithHTTPHeaders(context.Background(), http.Header{
+		"Authorization": {"Bearer inbound-client-token"},
+	})
+	resp, err := ForwardRequest(ctx, ts.URL, http.MethodGet, "/api/v2/applications", nil, nil, "")
+	if err != nil {
+		t.Fatalf("ForwardRequest returned error: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if gotAuthorization != "Basic dGVzdDpzZWNyZXQ=" {
+		t.Errorf("Authorization: got %q, backend credential was not used", gotAuthorization)
 	}
 }
 
